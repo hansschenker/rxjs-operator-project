@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RxJS • timed range via timer</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; margin: 24px; }
+    .dot { display:inline-block; width:16px; height:16px; border-radius:50%; margin-right:8px; background:#3b82f6; vertical-align:middle; }
+    li { margin: 6px 0; }
+  </style>
+</head>
+<body>
+  <h1>Timed range using <code>timer(0, 300)</code> + <code>take(5)</code></h1>
+  <ul id="list"></ul>
+
+  <script type="module">
+    import { timer } from 'https://cdn.jsdelivr.net/npm/rxjs@7.8.1/+esm';
+    import { map, take } from 'https://cdn.jsdelivr.net/npm/rxjs@7.8.1/operators/+esm';
+
+    const ul = document.getElementById('list');
+
+    timer(0, 300).pipe(
+      map(n => n + 10), // 10..
+      take(5)           // ...to 14
+    ).subscribe(n => {
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="dot"></span>' + n;
+      ul.appendChild(li);
+    });
+  </script>
+</body>
+</html>

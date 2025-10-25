@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RxJS • timer — 5-ball visualization</title>
+  <style>
+    :root { --board-w: 550px; --board-h: 200px; --ball-r: 30px; --ball-d: calc(var(--ball-r) * 2); }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; background: #0f172a; color: #e2e8f0; display: grid; place-content: center; min-height: 100vh; gap: 18px; }
+    .card { background: #0b1022; border: 1px solid #1f2937; border-radius: 16px; padding: 18px 18px 22px; width: calc(var(--board-w) + 36px); box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+    .title { font-weight: 700; letter-spacing: .2px; margin: 0 0 10px; font-size: 16px; color: #c7d2fe; }
+    #board { position: relative; width: var(--board-w); height: var(--board-h); border-radius: 12px; overflow: hidden;
+      background: linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 20px 20px, linear-gradient(0deg, rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 20px 20px, #0a0f1f;
+      border: 1px solid rgba(255,255,255,.08); }
+    .ball { position: absolute; width: var(--ball-d); height: var(--ball-d); border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.9), rgba(255,255,255,.35) 35%, rgba(255,255,255,.18) 60%, rgba(255,255,255,.08) 100%), radial-gradient(circle at 70% 70%, rgba(0,0,0,.2), rgba(0,0,0,.5));
+      box-shadow: 0 10px 25px rgba(0,0,0,.45); transition: none; will-change: transform; pointer-events: none;
+      display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #0b1022; text-shadow: 0 1px 1px rgba(255,255,255,.35); user-select: none; }
+    .controls { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+    button { appearance: none; background: #3b82f6; color: white; border: none; padding: 10px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px rgba(59,130,246,.35); }
+    button:hover { filter: brightness(1.08); } button:active { transform: translateY(1px); }
+    .hint { opacity: .7; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 class="title">timer: 5-ball demo (timer(0, 500) × take(5))</h1>
+    <div id="board" aria-label="animation board"></div>
+    <div class="controls">
+      <button id="play">Replay</button>
+      <span class="hint">
+        Values come from <code>range(1, 5)</code> and are transformed by <code>timer</code> (edit the pipeline below).
+      </span>
+    </div>
+  </div>
+
+  <script type="module">
+    // Import core creation/utilities; add any extra operators you need for timer
+    import { range, timer, zip } from 'https://cdn.jsdelivr.net/npm/rxjs@7.8.1/+esm';
+    import { take, map } from 'https://cdn.jsdelivr.net/npm/rxjs@7.8.1/operators/+esm'; // add more here if needed
+
+    const board = document.getElementById('board');
+
+    // Dimensions
+    const WIDTH  = parseFloat(getComputedStyle(board).width);
+    const HEIGHT = parseFloat(getComputedStyle(board).height);
+    const R      = 30; // keep in sync with CSS
+
+    // Animation parameters
+    const STEPS  = 5;
+    const PERIOD = 500;
+
+    // Motion bounds (center coordinates)
+    const minX = R;
+    const maxX = WIDTH - R;
+    const centerY = HEIGHT / 2;
+
+    const GAP = 0; // pack flush to the right
+
+    let sub;
+
+    function setBallCenter(el, x, y) { el.style.transform = `translate(${x - R}px, ${y - R}px)`; }
+
+    function spawnBall(label, k) {
+      const el = document.createElement('div');
+      el.className = 'ball';
+      el.textContent = String(label);
+      el.style.filter = `hue-rotate(${k * 35}deg)`;
+      board.appendChild(el);
+
+      el.style.transition = 'none';
+      setBallCenter(el, minX, centerY);
+      el.getBoundingClientRect();
+
+      const rawFinalX = maxX - k * (2 * R + GAP);
+      const finalX = Math.max(minX, rawFinalX);
+
+      const total = PERIOD * (STEPS - 1);
+      const fullDist = maxX - minX || 1;
+      const dist = finalX - minX;
+      const duration = total * (dist / fullDist);
+
+      el.style.transition = `transform ${duration}ms cubic-bezier(.2,.7,0,1)`;
+      requestAnimationFrame(() => setBallCenter(el, finalX, centerY));
+      el.addEventListener('transitionend', () => { el.style.transition = 'none'; }, { once: true });
+    }
+
+    function play() {
+      if (sub) sub.unsubscribe?.();
+      board.innerHTML = '';
+
+      // VALUE pipeline (a): start from range(1..5), then apply timer here.
+      // ---------------------------------------------------------------------------
+      // Example for value operators:
+      //   const values$ = range(1, STEPS).pipe(timer(...args));
+      // Example for time operators:
+      //   let src$ = timer(0, 150).pipe(take(10)); // make a noisy timeline
+      //   const values$ = src$.pipe(timer(...args), take(STEPS), map(n => n+1));
+      // Default identity (edit me per operator):
+      const values$ = range(1, STEPS).pipe(
+        map(n => n) // replace with timer(...) to visualize its behavior
+      );
+      // ---------------------------------------------------------------------------
+
+      // TIME (T): emit every 500ms; pairs each value with a tick
+      const ticks$ = timer(0, PERIOD).pipe(take(STEPS));
+      const emissions$ = zip(values$, ticks$);
+
+      let k = 0;
+      sub = emissions$.subscribe({ next: ([v]) => spawnBall(v, k++) });
+    }
+
+    document.getElementById('play').addEventListener('click', play);
+    play();
+  </script>
+</body>
+</html>

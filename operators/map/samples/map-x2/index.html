@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RxJS timer(0,500) • Ball Animation</title>
+  <style>
+    :root {
+      --board-w: 550px;
+      --board-h: 200px;
+      --ball-r: 30px; /* radius */
+      --ball-d: calc(var(--ball-r) * 2);
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      background: #0f172a;
+      color: #e2e8f0;
+      display: grid;
+      place-content: center;
+      min-height: 100vh;
+      gap: 18px;
+    }
+    .card {
+      background: #0b1022;
+      border: 1px solid #1f2937;
+      border-radius: 16px;
+      padding: 18px 18px 22px;
+      width: calc(var(--board-w) + 36px);
+      box-shadow: 0 10px 40px rgba(0,0,0,.35);
+    }
+    .title { font-weight: 700; letter-spacing: .2px; margin: 0 0 10px; font-size: 16px; color: #c7d2fe; }
+
+    /* Board */
+    #board {
+      position: relative;
+      width: var(--board-w);
+      height: var(--board-h);
+      border-radius: 12px;
+      overflow: hidden;
+      background:
+        linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 20px 20px,
+        linear-gradient(0deg, rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 20px 20px,
+        #0a0f1f;
+      border: 1px solid rgba(255,255,255,.08);
+    }
+
+    /* Ball */
+    .ball {
+      position: absolute;
+      width: var(--ball-d);
+      height: var(--ball-d);
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.9), rgba(255,255,255,.35) 35%, rgba(255,255,255,.18) 60%, rgba(255,255,255,.08) 100%),
+                  radial-gradient(circle at 70% 70%, rgba(0,0,0,.2), rgba(0,0,0,.5));
+      box-shadow: 0 10px 25px rgba(0,0,0,.45);
+      transition: none; /* set per run in JS for a single smooth pass */
+      will-change: transform;
+      pointer-events: none;
+      display: grid;               /* center label */
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #0b1022;
+      text-shadow: 0 1px 1px rgba(255,255,255,.35);
+      user-select: none;
+    }
+
+    .controls {
+      display: flex; gap: 10px; align-items: center; margin-top: 14px;
+    }
+    button {
+      appearance: none;
+      background: #3b82f6;
+      color: white;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(59,130,246,.35);
+    }
+    button:hover { filter: brightness(1.08); }
+    button:active { transform: translateY(1px); }
+    .hint { opacity: .7; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 class="title">timer(0, 500) + take(5): 5 balls on the SAME line → all finish aligned near the right</h1>
+
+    <div id="board" aria-label="animation board">
+      <!-- balls will be created dynamically -->
+    </div>
+
+    <div class="controls">
+      <button id="play">Replay</button>
+      <span class="hint">Values come from <code>range(1, 5)</code> and are written inside each ball. You can plug in <code>map</code>/<code>filter</code> to transform what’s shown.</span>
+    </div>
+  </div>
+
+  <script type="module">
+    import { range, timer, zip, take, map /*, filter */ } from 'https://cdn.jsdelivr.net/npm/rxjs@7.8.1/+esm';
+
+    const board = document.getElementById('board');
+
+    // Dimensions
+    const WIDTH  = parseFloat(getComputedStyle(board).width);
+    const HEIGHT = parseFloat(getComputedStyle(board).height);
+    const R      = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ball-r'));
+
+    // Animation parameters
+    const STEPS  = 5;      // total intended values
+    const PERIOD = 500;    // ms between spawn triggers
+
+    // Motion bounds (center coordinates)
+    const minX = R;
+    const maxX = WIDTH - R;
+    const centerY = HEIGHT / 2; // all balls share the same Y (one line)
+
+    const GAP = 0; // pack flush to the right edge
+
+    let sub; // current subscription
+
+    function setBallCenter(el, x, y) {
+      el.style.transform = `translate(${x - R}px, ${y - R}px)`;
+    }
+
+    function spawnBall(label, k) {
+      const el = document.createElement('div');
+      el.className = 'ball';
+      el.textContent = String(label); // put the value inside the ball
+      el.style.filter = `hue-rotate(${k * 35}deg)`; // visual variety
+      board.appendChild(el);
+
+      // Start at left, same line for all balls
+      el.style.transition = 'none';
+      setBallCenter(el, minX, centerY);
+      el.getBoundingClientRect(); // commit start position
+
+      // Final X so balls are aligned near the right without overlapping
+      const rawFinalX = maxX - k * (2 * R + GAP);
+      const finalX = Math.max(minX, rawFinalX);
+
+      // Constant speed for all balls; compute duration by distance fraction
+      const total = PERIOD * (STEPS - 1);         // reference duration for full span
+      const fullDist = maxX - minX || 1;          // avoid divide-by-zero
+      const dist = finalX - minX;
+      const duration = total * (dist / fullDist); // proportional duration
+
+      el.style.transition = `transform ${duration}ms cubic-bezier(.2,.7,0,1)`;
+      requestAnimationFrame(() => setBallCenter(el, finalX, centerY));
+
+      el.addEventListener('transitionend', () => {
+        el.style.transition = 'none'; // freeze at final aligned position
+      }, { once: true });
+    }
+
+    function play() {
+      // Reset
+      if (sub) sub.unsubscribe?.();
+      board.innerHTML = '';
+
+      // VALUE stream (a): start with range — customize with map/filter as needed
+      const values$ = range(1, STEPS).pipe(
+        // Example customizations:
+        // map(n => n * 10),
+        // filter(n => n % 2 === 0),
+        map(n => n * 2) // map: multiply labels by 2
+      );
+
+      // TIME stream (T): emit every 500ms
+      const ticks$ = timer(0, PERIOD);
+
+      // Combine: pair each value with a tick; zip completes when values$ completes
+      const emissions$ = zip(values$, ticks$);
+
+      // Keep an index of how many items actually emitted (important if filtered)
+      let k = 0;
+      sub = emissions$.subscribe({
+        next: ([value]) => spawnBall(value, k++),
+        complete: () => { /* all balls spawned; they finish on their own */ }
+      });
+    }
+
+    document.getElementById('play').addEventListener('click', play);
+    play();
+  </script>
+</body>
+</html>
